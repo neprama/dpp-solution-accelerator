@@ -1,0 +1,258 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ passport.product_name }} - Digital Product Passport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = { theme: { extend: { colors: { dpp: {
+            50:'#f0fdf4',100:'#dcfce7',200:'#bbf7d0',500:'#22c55e',
+            600:'#16a34a',700:'#15803d',800:'#166534',900:'#14532d'
+        }}}}};
+    </script>
+    <style>
+        body { background:#f9fafb; }
+        .section-card { background:white; border:1px solid #e5e7eb; border-radius:.75rem; padding:1.25rem; }
+        .status-active { background:#dcfce7; color:#166534; }
+        .status-draft { background:#fef9c3; color:#854d0e; }
+        .status-expired { background:#fee2e2; color:#991b1b; }
+        .status-revoked { background:#f3f4f6; color:#374151; }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-800">
+    <main class="max-w-6xl mx-auto px-4 py-6">
+        <header class="flex items-center justify-between bg-white rounded-xl border border-gray-200 px-5 py-4 mb-5">
+            <span class="text-sm font-semibold text-dpp-800">Digital Product Passport</span>
+            <a href="/login" class="px-4 py-2 rounded-lg bg-dpp-700 text-white text-sm font-medium hover:bg-dpp-800">Login</a>
+        </header>
+        <div class="mb-4">
+            <a href="/" class="inline-flex items-center gap-1 text-sm text-dpp-700 hover:text-dpp-800 font-medium">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                Back to catalog
+            </a>
+        </div>
+
+        <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+            <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-5">
+                <div class="flex-1">
+                    <div class="flex flex-wrap items-center gap-3 mb-2">
+                        <span class="inline-block px-2.5 py-1 rounded text-xs font-medium
+                            {% if passport.product_category == 'Furniture' %}bg-amber-100 text-amber-800
+                            {% elif passport.product_category == 'Textiles' %}bg-blue-100 text-blue-800
+                            {% elif passport.product_category == 'Lighting' %}bg-yellow-100 text-yellow-800
+                            {% elif passport.product_category == 'EV Battery' %}bg-emerald-100 text-emerald-800
+                            {% elif passport.product_category == 'Industrial Battery' %}bg-indigo-100 text-indigo-800
+                            {% elif passport.product_category == 'LMT Battery' %}bg-cyan-100 text-cyan-800
+                            {% elif passport.product_category == 'Portable Battery' %}bg-rose-100 text-rose-800
+                            {% else %}bg-purple-100 text-purple-800{% endif %}">
+                            {{ passport.product_category or 'Product' }}
+                        </span>
+                        <span class="inline-block px-2.5 py-1 rounded text-xs font-medium status-{{ passport.passport_status }}">
+                            {{ passport.passport_status }}
+                        </span>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800 mb-1">{{ passport.product_name }}</h1>
+                    <p class="text-sm text-gray-500">
+                        {{ passport.product_id }}
+                        {% if passport.gtin %} &middot; GTIN {{ passport.gtin }}{% endif %}
+                        {% if passport.serial_number %} &middot; S/N {{ passport.serial_number }}{% endif %}
+                    </p>
+                    <p class="text-sm text-gray-400 mt-1">
+                        Manufactured by <strong class="text-gray-600">{{ passport.manufacturer_name }}</strong>
+                        {% if passport.production_facility %} at {{ passport.production_facility }}{% endif %}
+                        {% if passport.production_date %} &middot; {{ passport.production_date }}{% endif %}
+                    </p>
+                </div>
+                <div class="flex-shrink-0 text-center">
+                    <img src="/api/qr/{{ passport.passport_id }}" alt="QR Code for {{ passport.product_name }}"
+                         class="w-28 h-28 rounded border border-gray-200 mx-auto">
+                    <p class="text-xs text-gray-500 mt-1">Scan to open this passport</p>
+                    <button onclick="copyPassportLink()" id="copy-btn"
+                        class="mt-2 px-3 py-1.5 text-xs font-medium text-dpp-700 bg-dpp-50 border border-dpp-200 rounded-lg hover:bg-dpp-100 transition-colors">
+                        Copy link
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex overflow-x-auto gap-1 mb-6 border-b border-gray-200" id="tabs">
+            <button onclick="showTab('origin')" data-tab="origin"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-dpp-600 text-dpp-700 bg-white">Origin</button>
+            <button onclick="showTab('materials')" data-tab="materials"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700">Materials</button>
+            <button onclick="showTab('environment')" data-tab="environment"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700">Environment</button>
+            <button onclick="showTab('compliance')" data-tab="compliance"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700">Compliance</button>
+            <button onclick="showTab('circularity')" data-tab="circularity"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700">Circularity</button>
+            <button onclick="showTab('disposal')" data-tab="disposal"
+                class="tab-btn px-4 py-2.5 text-sm font-medium whitespace-nowrap rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700">Disposal</button>
+        </div>
+
+        <div class="space-y-0">
+<div id="tab-origin" class="tab-content">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Product Origin</h2>
+            <dl class="grid sm:grid-cols-2 gap-3 text-sm">
+                {% if passport.country_of_origin %}
+                <div><dt class="text-gray-500">Country of origin</dt><dd class="font-medium">{{ passport.country_of_origin }}</dd></div>
+                {% endif %}
+                {% if passport.production_facility %}
+                <div><dt class="text-gray-500">Production facility</dt><dd class="font-medium">{{ passport.production_facility }}</dd></div>
+                {% endif %}
+            </dl>
+            {% if origins %}
+            <div class="mt-4 space-y-2">
+                {% for o in origins %}
+                <div class="border-t border-gray-100 pt-3">
+                    <p class="font-medium">{{ o.component_name }}</p>
+                    {% if o.source_country %}<p class="text-sm text-gray-500">Origin: {{ o.source_country }}</p>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+    </div>
+<div id="tab-materials" class="tab-content hidden">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Materials</h2>
+            {% if materials %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="text-gray-500 border-b"><tr>
+                        <th class="text-left py-2 pr-3">Material</th><th class="text-left py-2 pr-3">Category</th>
+                        <th class="text-right py-2 pr-3">Weight</th><th class="text-right py-2">Recycled content</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for m in materials %}
+                    <tr class="border-b border-gray-100">
+                        <td class="py-2 pr-3 font-medium">{{ m.material_name }}</td>
+                        <td class="py-2 pr-3">{{ m.material_category or '&mdash;' }}</td>
+                        <td class="py-2 pr-3 text-right">{{ "%.1f"|format(m.percentage_by_weight) }}%</td>
+                        <td class="py-2 text-right">{{ "%.0f"|format(m.recycled_content_pct) if m.recycled_content_pct is not none else '&mdash;' }}{% if m.recycled_content_pct is not none %}%{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}<p class="text-sm text-gray-500">No material data available.</p>{% endif %}
+        </section>
+    </div>
+<div id="tab-environment" class="tab-content hidden">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Environmental Impact</h2>
+            {% if impact %}
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="bg-gray-50 rounded-lg p-4 text-center"><p class="text-2xl font-bold">{{ "%.1f"|format(impact.carbon_footprint_kg) }}</p><p class="text-sm text-gray-500">kg CO2e total</p></div>
+                <div class="bg-gray-50 rounded-lg p-4 text-center"><p class="text-2xl font-bold">{{ "%.1f"|format(impact.energy_consumption_kwh) }}</p><p class="text-sm text-gray-500">kWh energy</p></div>
+                <div class="bg-gray-50 rounded-lg p-4 text-center"><p class="text-2xl font-bold">{{ "%.0f"|format(impact.water_usage_liters) }}</p><p class="text-sm text-gray-500">litres water</p></div>
+            </div>
+            <h3 class="font-medium mt-5 mb-3">Carbon footprint by lifecycle phase</h3>
+            {% set phases = [('Manufacturing', impact.carbon_manufacturing), ('Transport', impact.carbon_transport), ('Use phase', impact.carbon_use_phase), ('End of life', impact.carbon_end_of_life)] %}
+            {% for label, val in phases %}
+            {% set pct = (val / impact.carbon_footprint_kg * 100) if impact.carbon_footprint_kg else 0 %}
+            <div class="flex items-center gap-3 text-sm mb-2"><span class="w-24 text-gray-500">{{ label }}</span><div class="flex-1 bg-gray-100 h-3 rounded-full overflow-hidden"><div class="bg-emerald-500 h-3 rounded-full" style="width:{{ pct }}%"></div></div><span class="w-16 text-right">{{ "%.1f"|format(val) }} kg</span></div>
+            {% endfor %}
+            {% if impact.lca_methodology %}<p class="text-xs text-gray-500 mt-3">Methodology: {{ impact.lca_methodology }}</p>{% endif %}
+            {% else %}<p class="text-sm text-gray-500">No environmental impact data available.</p>{% endif %}
+        </section>
+    </div>
+<div id="tab-compliance" class="tab-content hidden">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Compliance</h2>
+            {% if compliance %}
+            <div class="space-y-3">{% for c in compliance %}
+                <div class="border-b border-gray-100 pb-3 last:border-0">
+                    <p class="font-medium">{{ c.regulation_name }}</p>
+                    <p class="text-sm text-gray-500">{{ c.compliance_status|replace('_',' ')|title }}{% if c.expiry_date %} &middot; Valid until {{ c.expiry_date }}{% endif %}</p>
+                </div>
+            {% endfor %}</div>
+            {% else %}<p class="text-sm text-gray-500">No compliance records available.</p>{% endif %}
+        </section>
+    </div>
+<div id="tab-circularity" class="tab-content hidden">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Circularity, Repair &amp; Reuse</h2>
+            {% if circularity %}
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="bg-gray-50 rounded-lg p-3 text-center"><p class="text-xl font-bold">{{ "%.1f"|format(circularity.repairability_score) if circularity.repairability_score is not none else 'N/A' }}</p><p class="text-xs text-gray-500">Repairability (0&ndash;10)</p></div>
+                <div class="bg-gray-50 rounded-lg p-3 text-center"><p class="text-xl font-bold">{{ circularity.durability_years or 'N/A' }}</p><p class="text-xs text-gray-500">Expected lifetime (years)</p></div>
+                <div class="bg-gray-50 rounded-lg p-3 text-center"><p class="text-xl font-bold">{{ "%.0f"|format(circularity.recyclability_pct) if circularity.recyclability_pct is not none else 'N/A' }}{% if circularity.recyclability_pct is not none %}%{% endif %}</p><p class="text-xs text-gray-500">Recyclable</p></div>
+                <div class="bg-gray-50 rounded-lg p-3 text-center"><p class="text-xl font-bold">{{ "%.0f"|format(circularity.recycled_content_pct) if circularity.recycled_content_pct is not none else 'N/A' }}{% if circularity.recycled_content_pct is not none %}%{% endif %}</p><p class="text-xs text-gray-500">Recycled content</p></div>
+            </div>
+            <div class="mt-4 grid sm:grid-cols-2 gap-3 text-sm">
+                <div><span class="text-gray-500">Spare parts:</span> {{ 'Available' if circularity.spare_parts_available else 'Not available' }}{% if circularity.spare_parts_available and circularity.spare_parts_years %} ({{ circularity.spare_parts_years }} years){% endif %}</div>
+                <div><span class="text-gray-500">Refurbishable:</span> {{ 'Yes' if circularity.refurbishable else 'No' }}</div>
+                <div><span class="text-gray-500">Take-back programme:</span> {{ 'Available' if circularity.take_back_program else 'Not available' }}</div>
+                {% if circularity.second_life_options %}<div><span class="text-gray-500">Second-life options:</span> {{ circularity.second_life_options|join(', ') }}</div>{% endif %}
+            </div>
+            {% else %}<p class="text-sm text-gray-500">No circularity data available.</p>{% endif %}
+        </section>
+    </div>
+<div id="tab-disposal" class="tab-content hidden">
+        <section class="section-card">
+<h2 class="text-lg font-semibold mb-3">Disposal &amp; Recycling</h2>
+            {% if disposal %}
+            <div class="space-y-3">{% for d in disposal %}
+                <div class="border-b border-gray-100 pb-3 last:border-0">
+                    <p class="font-medium">{{ d.component_name }}</p>
+                    <p class="text-sm text-gray-500">{{ d.disposal_method|replace('_',' ')|title if d.disposal_method else 'Method not specified' }}{% if d.recycling_code %} &middot; Recycling code {{ d.recycling_code }}{% endif %}</p>
+                    {% if d.disassembly_steps %}<p class="text-sm mt-1">{{ d.disassembly_steps }}</p>{% endif %}
+                    {% if d.special_handling %}<p class="text-sm mt-2 text-amber-700 bg-amber-50 rounded p-2">Special handling: {{ d.special_handling }}</p>{% endif %}
+                </div>
+            {% endfor %}</div>
+            {% else %}<p class="text-sm text-gray-500">No disposal guidance available.</p>{% endif %}
+        </section>
+    </div>        </div>
+
+        <footer class="text-center text-xs text-gray-400 py-6">
+            Digital Product Passport &middot; {{ brand | default("Manufacturer") }}
+        </footer>
+    </main>
+
+    <script>
+        function copyPassportLink() {
+            const btn = document.getElementById('copy-btn');
+            const originalText = 'Copy link';
+            const showCopied = () => {
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = originalText; }, 2000);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(window.location.href).then(showCopied).catch(() => fallbackCopy(btn, showCopied));
+            } else {
+                fallbackCopy(btn, showCopied);
+            }
+        }
+
+        function fallbackCopy(btn, showCopied) {
+            const field = document.createElement('textarea');
+            field.value = window.location.href;
+            field.style.position = 'fixed';
+            field.style.opacity = '0';
+            document.body.appendChild(field);
+            field.select();
+            try { if (document.execCommand('copy')) showCopied(); }
+            finally { document.body.removeChild(field); }
+        }
+
+        function showTab(name) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            const panel = document.getElementById('tab-' + name);
+            if (panel) panel.classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('border-dpp-600', 'text-dpp-700', 'bg-white');
+                btn.classList.add('border-transparent', 'text-gray-500');
+            });
+            const active = document.querySelector('[data-tab="' + name + '"]');
+            if (active) {
+                active.classList.add('border-dpp-600', 'text-dpp-700', 'bg-white');
+                active.classList.remove('border-transparent', 'text-gray-500');
+            }
+        }
+    </script>
+</body>
+</html>
+

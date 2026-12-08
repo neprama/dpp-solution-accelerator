@@ -1,5 +1,5 @@
-"""
-DPP Passport Viewer — Databricks App
+﻿"""
+DPP Passport Viewer â€” Databricks App
 
 Consumer-facing Digital Product Passport viewer. Users scan a QR code
 on the product and land here to see the full passport: origin, materials,
@@ -35,11 +35,11 @@ logging.basicConfig(level=logging.INFO)
 # Two auth modes, resolved at first connection (never at import, so a missing
 # var can't crash app startup):
 #
-#   1. PREFERRED — Lakebase declared as an app resource. Databricks injects
+#   1. PREFERRED â€” Lakebase declared as an app resource. Databricks injects
 #      PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD bound to the app's service
 #      principal role (OAuth-managed password, correct DNS). No secret, no
 #      manual PG user. This is the path a clean `bundle deploy` should hit.
-#   2. FALLBACK — PG native login: resolve DNS from LAKEBASE_INSTANCE and log
+#   2. FALLBACK â€” PG native login: resolve DNS from LAKEBASE_INSTANCE and log
 #      in as LAKEBASE_USER with LAKEBASE_PASSWORD (a secret). Used for local
 #      dev or when the resource binding is unavailable.
 SCHEMA = os.environ.get("DPP_SCHEMA", "dpp")
@@ -50,10 +50,10 @@ LAKEBASE_USER = os.environ.get("LAKEBASE_USER", "dpp_app_user")
 WORKSPACE_HOST = os.environ.get("DATABRICKS_HOST", "").rstrip("/")
 AI_MODEL = os.environ.get("AI_MODEL", "databricks-meta-llama-3-3-70b-instruct")
 
-# Companion Supplier Portal app — surfaced as a nav link in the viewer.
+# Companion Supplier Portal app â€” surfaced as a nav link in the viewer.
 # Prefer an explicit URL (SUPPLIER_PORTAL_URL); otherwise resolve the sibling
 # app by name (SUPPLIER_PORTAL_APP, default matches resources/apps.yml). If
-# neither resolves, the nav link is simply hidden — never fatal.
+# neither resolves, the nav link is simply hidden â€” never fatal.
 SUPPLIER_PORTAL_URL = os.environ.get("SUPPLIER_PORTAL_URL", "").rstrip("/")
 SUPPLIER_PORTAL_APP = os.environ.get("SUPPLIER_PORTAL_APP", "dpp-supplier-portal")
 
@@ -94,12 +94,12 @@ _pool_lock = asyncio.Lock()
 _workspace_client: WorkspaceClient | None = None
 _ws_lock = threading.Lock()
 
-# Queries in this file use psycopg-style %s placeholders; asyncpg uses $1, $2…
+# Queries in this file use psycopg-style %s placeholders; asyncpg uses $1, $2â€¦
 _PLACEHOLDER_RE = re.compile(r"%s")
 
 
 def _to_pg(query: str) -> str:
-    """Convert %s placeholders to asyncpg's positional $1, $2, … form."""
+    """Convert %s placeholders to asyncpg's positional $1, $2, â€¦ form."""
     counter = {"n": 0}
 
     def repl(_match: re.Match) -> str:
@@ -113,7 +113,7 @@ def _lakebase_oauth_token() -> str:
     """Mint a short-lived Lakebase credential using the app's service principal.
 
     Databricks Apps with a bound Lakebase resource inject PGHOST/PGUSER/
-    PGDATABASE but NOT a password — the app authenticates with an OAuth token
+    PGDATABASE but NOT a password â€” the app authenticates with an OAuth token
     minted from its own SP identity (auto-injected DATABRICKS_CLIENT_ID/SECRET).
     """
     instance = os.environ.get("LAKEBASE_INSTANCE")
@@ -143,7 +143,7 @@ async def _oauth_password() -> str:
 def _conn_kwargs() -> dict:
     """asyncpg connection kwargs.
 
-    Mode 1 (preferred): Lakebase bound as an app resource — PGHOST/PGUSER/
+    Mode 1 (preferred): Lakebase bound as an app resource â€” PGHOST/PGUSER/
     PGDATABASE injected, password minted per connection via _oauth_password.
     Mode 2 (fallback): PG native login with a secret password.
     """
@@ -235,7 +235,7 @@ def supplier_portal_url() -> str:
         try:
             w = _get_workspace_client()
             resolved = (w.apps.get(name=SUPPLIER_PORTAL_APP).url or "").rstrip("/")
-        except Exception as exc:  # noqa: BLE001 — nav link is best-effort
+        except Exception as exc:  # noqa: BLE001 â€” nav link is best-effort
             logger.info("Supplier Portal URL not resolved (%s); nav link hidden.", exc)
         _supplier_portal_url_cache = resolved
         return resolved
@@ -550,6 +550,33 @@ async def demo_guide(request: Request):
     )
 
 
+@app.get("/customer/passport/{passport_id}", response_class=HTMLResponse)
+async def customer_passport_view(request: Request, passport_id: str):
+    """Simplified public/customer passport view without internal navigation or AI insights."""
+    from datetime import date
+    try:
+        data = await _get_full_passport(passport_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Passport not found")
+        return templates.TemplateResponse(
+            "customer_passport.html",
+            {
+                "request": request,
+                "now": date.today().isoformat(),
+                "brand": await _manufacturer_name(),
+                **data,
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error rendering customer passport %s", passport_id)
+        return HTMLResponse(
+            content="<p>An internal error occurred while loading this passport. Please try again later.</p>",
+            status_code=500,
+        )
+
+
 @app.get("/passport/{passport_id}", response_class=HTMLResponse)
 async def passport_view(request: Request, passport_id: str):
     """Consumer-facing passport detail page."""
@@ -630,14 +657,48 @@ async def passport_qr(request: Request, passport_id: str):
         base_url = f"{fwd_proto}://{fwd_host}"
     else:
         base_url = str(request.base_url).rstrip("/")
-    url = f"{base_url}/passport/{passport_id}"
+    url = f"{base_url}/customer/passport/{passport_id}"
 
     img = qrcode.make(url, box_size=8, border=2)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)
 
-    return StreamingResponse(buf, media_type="image/png")
+    # Browsers display the QR image by default. The download query parameter
+    # makes the same generated image downloadable for printing and labelling.
+    headers = {}
+    if request.query_params.get("download", "").lower() in {"1", "true", "yes"}:
+        safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", str(passport_id))
+        headers["Content-Disposition"] = (
+            f'attachment; filename="battery-passport-{safe_id}-qr.png"'
+        )
+
+    return StreamingResponse(buf, media_type="image/png", headers=headers)
+
+
+@app.get("/passport/{passport_id}/qr-label", response_class=HTMLResponse)
+async def passport_qr_label(request: Request, passport_id: str):
+    """Render a simple, printer-friendly QR label for a registered passport."""
+    try:
+        data = await _get_full_passport(passport_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="Passport not found")
+        return templates.TemplateResponse(
+            "qr_label.html",
+            {
+                "request": request,
+                "brand": await _manufacturer_name(),
+                **data,
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error rendering QR label for passport %s", passport_id)
+        return HTMLResponse(
+            content="<p>An internal error occurred while preparing this QR label. Please try again later.</p>",
+            status_code=500,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -747,7 +808,7 @@ SUPPLY CHAIN:
 
 Respond ONLY with a JSON object (no markdown, no code fences) with these exact keys:
 - "gaps": a list of strings describing missing or incomplete passport data (be specific about what is missing and why it matters)
-- "carbon_analysis": a single string analyzing the carbon footprint — which lifecycle phase dominates, how this compares to typical {p.get('product_category', '')} products, and any concerns
+- "carbon_analysis": a single string analyzing the carbon footprint â€” which lifecycle phase dominates, how this compares to typical {p.get('product_category', '')} products, and any concerns
 - "compliance_alerts": a list of strings about expired/expiring certifications, non-compliant regulations, or risk areas
 - "circularity_recommendations": a list of strings with specific, actionable recommendations to improve circularity (repairability, recycled content, take-back programs, etc.)
 
@@ -884,6 +945,35 @@ async def passport_insights(passport_id: str):
         )
 
 
+
+@app.get("/login", response_class=HTMLResponse)
+async def login():
+    """Placeholder for future supplier authentication."""
+    return HTMLResponse("""
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Login - Digital Product Passport</title>
+            <script src="https://cdn.tailwindcss.com"></script>
+        </head>
+        <body class="min-h-screen bg-gray-50 flex items-center justify-center p-6">
+            <div class="bg-white rounded-xl shadow-sm border p-8 max-w-md w-full text-center">
+                <h1 class="text-2xl font-bold text-gray-800 mb-3">Supplier Login</h1>
+                <p class="text-gray-600 mb-5">
+                    Supplier authentication is not available yet.
+                </p>
+                <p class="text-sm text-gray-500 mb-6">
+                    Public product passports remain accessible without login.
+                </p>
+                <a href="/" class="inline-block bg-green-700 text-white px-5 py-2 rounded-lg">
+                    Back to Home
+                </a>
+            </div>
+        </body>
+        </html>
+    """)
 @app.get("/health")
 async def health():
     """Health check endpoint. Returns 503 if the DB is unreachable so that
@@ -900,3 +990,5 @@ async def health():
             status_code=503,
             content={"status": "error", "db": f"unreachable: {e}"},
         )
+
+
